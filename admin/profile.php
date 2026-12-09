@@ -11,9 +11,8 @@ $stat = \Widget\Stat::alloc();
         <?php include 'page-title.php'; ?>
         <div class="row typecho-page-main">
             <div class="col-mb-12 col-tb-3">
-                <p><a href="https://gravatar.com/"
-                      title="<?php _e('在 Gravatar 上修改头像'); ?>"><?php echo '<img class="profile-avatar" src="' . \Typecho\Common::gravatarUrl($user->mail, 220, 'X', 'mm', $request->isSecure()) . '" alt="' . $user->screenName . '" />'; ?></a>
-                </p>
+                <?php /* [本地改动 2026-12-08] 头像与上传合一，由插件渲染 */ ?>
+                <?php \TypechoPlugin\AliceAvatar\Plugin::renderUploadForm(); ?>
                 <h2><?php $user->screenName(); ?></h2>
                 <p><?php $user->name(); ?></p>
                 <p><?php _e('目前有 <em>%s</em> 篇日志, 并有 <em>%s</em> 条关于你的评论在 <em>%s</em> 个分类中.',
