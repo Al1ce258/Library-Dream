@@ -1,37 +1,21 @@
+# 站点私密配置（含数据库路径；迁移时由 config.inc.php.example 生成）
+config.inc.php
+
+# 运行时数据
+usr/uploads/
+usr/blog.db
+blog_data/
+*.log
+
+# 主题运行时缓存（各级目录）
+usr/themes/**/cache/
+
+# 编辑器/系统残留（沿用上游）
 .*.swp
 .*.swo
 ._*
 .DS_Store
-/ImgCache/
-/Backup_rar/
-/Debug/
-/debug/
-/upload/
-/avatar/
-/.idea/
 .svn/
+.idea/
 *.orig
-*.aps
-*.APS
-*.chm
-*.exp
-*.pdb
-*.rar
-*.mo
-*.po
-*.pot
-.smbdelete*
-*.sublime*
-.sass-cache
-config.rb
-prepros.config
-config.inc.*
-usr/uploads/
-usr/*.db
-usr/plugins/
-!usr/plugins/HelloWorld
-usr/themes/*
-!usr/themes/default
-!usr/themes/classic-22
 node_modules/
-tools/tmp/
