@@ -13,13 +13,32 @@
                     // 获取当前年份
                     $currentYear = date('Y');
                     
+                    // [本地修改 2026-12-08] 顶部信息横向平铺
+                    echo '<div class="footer-row">';
+
                     // 输出Typecho驱动信息（固定显示）
                     $typechoText = _t('由 <a href="https://typecho.org" target="_blank" rel="noopener noreferrer">Typecho</a> 强力驱动');
                     echo '<p class="footer-line"><i class="fa fa-bolt"></i> ' . $typechoText . '</p>';
+
+                    /* [本地新增 2026-12-08] 站点存活时间 + 访问人数 */
+                    if (function_exists('shufei_stats_tick')) {
+                        shufei_stats_tick();
+                        $__birth = shufei_site_birth_ts();
+                        $__pv = shufei_stats_get_option('shufei_stats_pv');
+                        $__uv = shufei_stats_get_option('shufei_stats_uv');
+                        echo '<p class="footer-line footer-uptime-line"><i class="fa fa-heartbeat"></i> 网站已存活 <span class="footer-uptime" data-start="' . (int) $__birth . '">' . htmlspecialchars(shufei_format_uptime(time() - $__birth)) . '</span></p>';
+                        echo '<p class="footer-line footer-visit-line"><i class="fa fa-users"></i> 访问人数 <span class="footer-num">' . (int) $__uv . '</span> · 浏览 <span class="footer-num">' . (int) $__pv . '</span> 次</p>';
+                    }
                     
                     // 输出主题信息（固定显示）
                     echo '<p class="footer-line"><i class="fa fa-code"></i> Theme by <a href="https://github.com/smcloudcat/shufeicat-typecho" target="_blank">ShuFeiCat</a></p>';
                     
+                    echo '</div>'; /* end .footer-row */
+
+                    // [本地修改 2026-12-08] 版权与备案单独放最底部；没有内容就不输出，避免留下空白间隔
+                    ob_start();
+                    echo '<div class="footer-legal">';
+
                     // 输出自定义版权文本（如果设置）
                     if (!empty($this->options->footerCustomText)) {
                         $customText = $this->options->footerCustomText;
@@ -76,6 +95,12 @@
                             }
                         }
                     }
+
+                    echo '</div>'; /* end .footer-legal */
+                    $__legal = ob_get_clean();
+                    if (trim(strip_tags($__legal)) !== '') {
+                        echo $__legal;
+                    }
                     ?>
                 <?php else: ?>
                     <!-- 版权信息已关闭 -->
@@ -83,7 +108,75 @@
             </div>
         </div>
     </div>
-</footer><!-- end #footer -->
+</footer>
+
+<style>
+/* [本地新增 2026-12-08] 页脚统计 */
+.footer-uptime-line .footer-uptime,
+.footer-visit-line .footer-num {
+    font-variant-numeric: tabular-nums;
+    color: var(--primary-color);
+    font-weight: 500;
+}
+.footer-visit-line .footer-num { margin: 0 2px; }
+
+/* [本地修改 2026-12-08] 页脚压在侧边栏之上（侧边栏 fixed + z-index:100） */
+#footer {
+    position: relative;
+    z-index: 150;
+}
+@media (min-width: 993px) {
+    /* 侧边栏底部留出页脚高度，避免最后几个面板被页脚永久遮住 */
+    .left-sidebar { padding-bottom: 96px; }
+}
+
+/* [本地修改 2026-12-08] 页脚横向平铺 + 版权置底 */
+.footer-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 4px 16px;
+}
+.footer-row .footer-line { margin: 0; }
+.footer-row .footer-line + .footer-line::before {
+    content: "·";
+    margin-right: 12px;
+    opacity: .45;
+}
+.footer-legal {
+    margin-top: 10px;
+    text-align: center;
+    font-size: .92em;
+}
+.footer-legal .footer-line { margin: 2px 0; }
+@media (max-width: 600px) {
+    .footer-row { gap: 2px 10px; font-size: .92em; }
+    .footer-row .footer-line + .footer-line::before { margin-right: 6px; }
+}
+</style>
+<script>
+(function () {
+    var el = document.querySelector('.footer-uptime');
+    if (!el) return;
+    var start = parseInt(el.getAttribute('data-start'), 10) * 1000;
+    var units = [[31536000, '年'], [2592000, '月'], [86400, '天'], [3600, '时'], [60, '分'], [1, '秒']];
+    function fmt() {
+        var t = Math.max(0, Math.floor((Date.now() - start) / 1000));
+        var out = [];
+        for (var i = 0; i < units.length; i++) {
+            if (t >= units[i][0]) {
+                var n = Math.floor(t / units[i][0]);
+                t -= n * units[i][0];
+                out.push(n + units[i][1]);
+            }
+        }
+        return out.join(' ') || '0秒';
+    }
+    el.textContent = fmt();
+    setInterval(function () { el.textContent = fmt(); }, 1000);
+})();
+</script><!-- end #footer -->
 
 <?php
 // ===== AI 站点助手：全站悬浮球 + 悬浮窗 =====
