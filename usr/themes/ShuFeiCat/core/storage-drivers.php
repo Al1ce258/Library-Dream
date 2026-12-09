@@ -389,9 +389,43 @@ class ShufeiStorageDriverLocal extends ShufeiStorageDriver
 
     public function upload($localPath, $remoteName, $mime, array $config)
     {
-        // 本地驱动实际由 storage-hooks 中的原生 Typecho 逻辑处理，这里仅作占位
-        // 实际本地写入在 ShufeiStorageHooks::uploadHandle 中完成
-        return false;
+        // [本地修复 2026-12-08] 原实现恒返回 false，导致「测试上传」必然失败。
+        // 这里按与 saveLocal / testConnection 一致的路径规则真正落盘。
+        $subdir = isset($config['subdir']) ? trim((string) $config['subdir'], "/ \t\n\r\0\x0B") : '';
+        $uploadDir = defined('__TYPECHO_UPLOAD_DIR__') ? __TYPECHO_UPLOAD_DIR__ : '/usr/uploads';
+        $rootDir = defined('__TYPECHO_UPLOAD_ROOT_DIR__') ? __TYPECHO_UPLOAD_ROOT_DIR__ : __TYPECHO_ROOT_DIR__;
+
+        $rel = ltrim($uploadDir, '/');
+        if ($subdir !== '') {
+            $rel .= '/' . $subdir;
+        }
+        $rel .= '/' . ltrim(str_replace('\\', '/', $remoteName), '/');
+        $abs = rtrim($rootDir, '/') . '/' . $rel;
+
+        if (!is_file($localPath)) {
+            return false;
+        }
+        if (!is_dir(dirname($abs)) && !@mkdir(dirname($abs), 0755, true)) {
+            return false;
+        }
+        if (!@copy($localPath, $abs)) {
+            return false;
+        }
+        @chmod($abs, 0644);
+
+        $options = \Widget\Options::alloc();
+        $url = rtrim($options->siteUrl, '/') . '/' . $rel;
+
+        return array(
+            // key 用「相对上传根（含 subdir）」的路径，与 delete()/listImages() 的约定一致
+            'key'  => ltrim(str_replace('\\', '/', (string) $remoteName), '/'),
+            'path' => $rel,
+            'url'  => $url,
+            'name' => basename($rel),
+            'size' => (int) @filesize($abs),
+            'type' => strtolower(pathinfo($rel, PATHINFO_EXTENSION)),
+            'mime' => $mime,
+        );
     }
 
     public function delete(array $meta, array $config)

@@ -167,8 +167,14 @@ class ShufeiStorageHooks
             $remoteName = preg_replace('/\.[^.]+$/', '', $remoteName) . '.' . $finalExt;
         }
 
-        // 本地驱动：写入 usr/uploads/
+        // 本地驱动：写入 usr/uploads/[subdir]/
+        // [本地修复 2026-12-08] 让「子目录」配置对真实上传也生效，与 testConnection/listImages 保持一致
         if ($driverId === 'local') {
+            $subdir = isset($driverConfig['subdir'])
+                ? trim((string) $driverConfig['subdir'], "/ \t\n\r\0\x0B") : '';
+            if ($subdir !== '') {
+                $remoteName = $subdir . '/' . ltrim($remoteName, '/');
+            }
             return self::saveLocal($localPath, $remoteName, $origName, $finalExt, $mime);
         }
 
