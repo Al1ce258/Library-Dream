@@ -37,6 +37,16 @@ bin/               同步、备份、校验脚本
 
 **推论**：仓库再好，DB 丢了站就没了。数据库备份见 `bin/backup_blog.sh`。
 
+## 新机器 / 迁移
+
+```bash
+git clone https://github.com/Al1ce258/Library-Dream.git /www/wwwroot/blog
+cd /www/wwwroot/blog && bin/setup-sparse.sh     # 必须：只检出运行文件
+cp config.inc.php.example config.inc.php        # 填数据库路径
+```
+
+`bin/setup-sparse.sh` 不是可选项：仓库里带着上游的 `install/`、`tools/`、`admin/src/`，不跑这一步它们会出现在站根。
+
 ## 日常
 
 改代码就在本目录改，然后：

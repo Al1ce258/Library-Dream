@@ -34,8 +34,8 @@
 
 | # | 内容 | 为什么 |
 |---|---|---|
-| A | 不部署 `install/`、`install.php`、`tools/`、`.github/`、上游文档、`admin/src/` | 生产站不需要开发产物；安装器留在站根是重装/覆盖风险 |
+| A | `install/`、`install.php`、`tools/`、`.github/`、上游文档、`admin/src/` 留在索引但不检出（`bin/setup-sparse.sh`） | 生产站不需要开发产物；安装器留在站根是重装/覆盖风险。用删除会与上游每次合并都冲突（实测 9 处），用 sparse 则不冲突 |
 | B | 全库统一 LF 行尾 | 线上历史文件是 CRLF，与上游混合会在每次合并时产生整文件冲突 |
 | C | `config.inc.php`、`blog_data/`、`usr/uploads/` 不入库 | 凭据与数据 |
 
-> 上游合并时 A 项会被重新带回来，处理方式：`git rm -r --cached` 对应路径后再提交，或直接跑 `bin/trim-prod.sh`。
+> A 项由 sparse-checkout 保证：文件在索引里、不在磁盘上，合并时不会产生 modify/delete 冲突。新机器 clone 后先跑 `bin/setup-sparse.sh`。

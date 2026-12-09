@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 合并上游更新。用法: bin/sync-upstream.sh typecho|theme [ref]
-# 默认: typecho -> 最新 tag；theme -> 最新 tag
+# ref 省略时取本地镜像里最新的 v1.* tag
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -28,6 +28,10 @@ case "$kind" in
   *) echo "用法: $0 typecho|theme [ref]"; exit 1;;
 esac
 
-bash bin/trim-prod.sh || true
+# 合并会把被 sparse 排除的文件写回工作区，重新收敛一次
+git sparse-checkout reapply
+
 bin/verify.sh
-echo "==> 完成后请按 LOCAL-PATCHES.md 逐条确认补丁仍生效，再 git tag deploy-\$(date +%Y%m%d-%H%M)"
+echo
+echo "==> 完成后：按 LOCAL-PATCHES.md 逐条确认补丁仍生效，再打 tag"
+echo "    git tag deploy-\$(date +%Y%m%d-%H%M)"
