@@ -26,8 +26,191 @@ function shufei_get_random_thumbnail()
     
     $siteUrl = isset($options->siteUrl) ? $options->siteUrl : '';
     $themeUrl = \Typecho\Common::url('/usr/themes/ShuFeiCat/', $siteUrl);
+
+    // [本地修改 2026-12-08] thumbnailSource=local 时优先从「本站图库」（usr/uploads）随机取，
+    // 原实现只会在主题自带的 default-1..5.svg 里随机，等于没用上自己的图。
+    if ($thumbnailSource !== 'remote') {
+        $pool = shufei_get_local_thumbnail_pool();
+        if (!empty($pool)) {
+            static $index = 0;
+            static $shuffled = null;
+            if ($shuffled === null) {
+                $shuffled = $pool;
+                shuffle($shuffled);
+            }
+            $url = $shuffled[$index % count($shuffled)];
+            $index++;
+            return $url;
+        }
+    }
+
     $defaultImages = array('default-1.svg', 'default-2.svg', 'default-3.svg', 'default-4.svg', 'default-5.svg');
     return $themeUrl . 'image/' . $defaultImages[array_rand($defaultImages)];
+}
+
+/**
+ * [本地修改 2026-12-08] 扫描本站图库（usr/uploads），给随机缩略图用
+ *
+ * - 结果按文件修改时间缓存 1 小时，避免每张卡片都遍历目录
+ * - 排除 avatars/（头像是人像，不适合当文章缩略图）
+ * - 取不到时返回空数组，由调用方回退主题自带图
+ */
+function shufei_get_local_thumbnail_pool()
+{
+    $uploadDir = defined('__TYPECHO_UPLOAD_DIR__') ? __TYPECHO_UPLOAD_DIR__ : '/usr/uploads';
+    $rootDir = defined('__TYPECHO_UPLOAD_ROOT_DIR__') ? __TYPECHO_UPLOAD_ROOT_DIR__ : __TYPECHO_ROOT_DIR__;
+
+    // 只扫描图库目录 usr/uploads/pic（2026-12-08 用户要求）：
+    // usr/uploads/YYYY/MM 是文章附件目录，混进来会很乱
+    $subDir = 'pic';
+    $relBase = '/' . trim($uploadDir, '/') . '/' . $subDir;
+    $absDir = rtrim($rootDir, '/') . $relBase;
+
+    if (!is_dir($absDir)) {
+        return array();
+    }
+
+    $cacheFile = __TYPECHO_ROOT_DIR__ . '/usr/themes/ShuFeiCat/cache/thumb-pool.json';
+    $cacheTtl = 3600;
+    if (is_file($cacheFile) && (time() - filemtime($cacheFile)) < $cacheTtl) {
+        $cached = json_decode((string) @file_get_contents($cacheFile), true);
+        if (is_array($cached)) {
+            return $cached;
+        }
+    }
+
+    $exts = array('jpg', 'jpeg', 'png', 'webp', 'gif');
+    $urls = array();
+    try {
+        $it = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($absDir, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::SELF_FIRST
+        );
+        foreach ($it as $f) {
+            if (!$f->isFile()) {
+                continue;
+            }
+            $rel = ltrim(str_replace('\\', '/', substr($f->getPathname(), strlen($absDir))), '/');
+            if (!in_array(strtolower(pathinfo($rel, PATHINFO_EXTENSION)), $exts, true)) {
+                continue;
+            }
+            $urls[] = $relBase . '/' . $rel;
+        }
+    } catch (\Throwable $e) {
+        return array();
+    }
+
+    sort($urls);
+    @file_put_contents($cacheFile, json_encode($urls));
+    return $urls;
+}
+
+/**
+ * ===== [本地新增 2026-12-08] 页脚统计：站点存活时间 + 访问人数 =====
+ */
+
+/** 读取统计项（不存在返回 0） */
+function shufei_stats_get_option($name)
+{
+    try {
+        $db = \Typecho\Db::get();
+        $row = $db->fetchRow($db->select('value')->from('table.options')
+            ->where('name = ? AND user = ?', $name, 0)->limit(1));
+        return $row ? (int) $row['value'] : 0;
+    } catch (\Throwable $e) {
+        return 0;
+    }
+}
+
+/** 自增统计项（不存在则创建） */
+function shufei_stats_inc_option($name)
+{
+    try {
+        $db = \Typecho\Db::get();
+        $exists = $db->fetchRow($db->select('name')->from('table.options')
+            ->where('name = ? AND user = ?', $name, 0)->limit(1));
+        if ($exists) {
+            // 注意：Typecho 1.3 的 Db::query() 第二个参数是读/写标记，不是绑定参数，
+            // 所以这里用查询构造器的 expression()，不要写带 ? 的原始 SQL。
+            $db->query($db->update('table.options')
+                ->expression('value', 'CAST(value AS INTEGER) + 1')
+                ->where('name = ?', $name)
+                ->where('user = 0'));
+        } else {
+            $db->query($db->insert('table.options')->rows(array(
+                'name' => $name, 'user' => 0, 'value' => 1,
+            )));
+        }
+    } catch (\Throwable $e) {
+        // 统计失败不影响页面
+    }
+}
+
+/** 站点诞生时间：首次写入 option，之后固定不变 */
+function shufei_site_birth_ts()
+{
+    $birth = shufei_stats_get_option('shufei_site_birth');
+    if ($birth > 0) {
+        return $birth;
+    }
+    $ts = 0;
+    try {
+        $db = \Typecho\Db::get();
+        $row = $db->fetchRow($db->select('MIN(created) AS t')->from('table.contents'));
+        $ts = $row ? (int) $row['t'] : 0;
+        if ($ts <= 0) {
+            $row = $db->fetchRow($db->select('MIN(created) AS t')->from('table.users'));
+            $ts = $row ? (int) $row['t'] : 0;
+        }
+    } catch (\Throwable $e) {
+        $ts = 0;
+    }
+    if ($ts <= 0) {
+        $ts = time();
+    }
+    try {
+        $db = \Typecho\Db::get();
+        $db->query($db->insert('table.options')->rows(array(
+            'name' => 'shufei_site_birth', 'user' => 0, 'value' => $ts,
+        )));
+    } catch (\Throwable $e) {
+    }
+    return $ts;
+}
+
+/** 每次前台请求记一次：PV 每次 +1，UV 按 cookie 一年一次 */
+function shufei_stats_tick()
+{
+    shufei_stats_inc_option('shufei_stats_pv');
+    if (empty($_COOKIE['shufei_uv'])) {
+        shufei_stats_inc_option('shufei_stats_uv');
+        $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https');
+        @setcookie('shufei_uv', '1', time() + 31536000, '/', '', $secure, true);
+    }
+}
+
+/** 把秒数格式化成「X 年 X 月 X 天 X 时 X 分 X 秒」 */
+function shufei_format_uptime($seconds)
+{
+    $seconds = max(0, (int) $seconds);
+    $units = array(
+        '年' => 365 * 86400,
+        '月' => 30 * 86400,
+        '天' => 86400,
+        '时' => 3600,
+        '分' => 60,
+        '秒' => 1,
+    );
+    $parts = array();
+    foreach ($units as $label => $sec) {
+        if ($seconds >= $sec) {
+            $n = intdiv($seconds, $sec);
+            $seconds -= $n * $sec;
+            $parts[] = $n . $label;
+        }
+    }
+    return $parts ? implode(' ', array_slice($parts, 0, 6)) : '0秒';
 }
 
 /**
@@ -75,6 +258,27 @@ function shufei_get_post_thumbnail($post)
         preg_match_all('/!\[.*?\]\(([^)]+)\)/', $cleanText, $mdMatches);
         if (!empty($mdMatches[1][0])) {
             return $mdMatches[1][0];
+        }
+
+        // [本地修复 2026-12-08] 支持引用式图片写法：![alt][id] + [id]: url
+        // 之前只认行内 ![](url)，用引用式的文章会取不到缩略图
+        if (preg_match_all('/^\s{0,3}\[([^\]]+)\]:\s*(\S+)/m', $rawText, $defs, PREG_SET_ORDER)) {
+            $refMap = array();
+            foreach ($defs as $def) {
+                $refMap[strtolower(trim($def[1]))] = trim($def[2], " \t\n\r<>");
+            }
+            if (!empty($refMap) && preg_match('/!\[[^\]]*\]\[([^\]]*)\]/', $cleanText, $refMatch)) {
+                $refId = strtolower(trim($refMatch[1]));
+                if ($refId === '') {
+                    // ![alt][] 形式：用 alt 当 id
+                    if (preg_match('/!\[([^\]]*)\]\[\]/', $cleanText, $altMatch)) {
+                        $refId = strtolower(trim($altMatch[1]));
+                    }
+                }
+                if ($refId !== '' && isset($refMap[$refId])) {
+                    return $refMap[$refId];
+                }
+            }
         }
     }
 
@@ -244,6 +448,50 @@ function shufei_get_gravatar_url($email, $size = 80)
 }
 
 /**
+ * [本地改动 2026-12-08] 评论头像：注册用户优先用本站上传的头像，其次 Gravatar
+ *
+ * 只匹配 authorId（登录用户）；游客一律回退 Gravatar。
+ *
+ * @param mixed $comment 评论对象
+ * @param int $size
+ * @return string
+ */
+function shufei_get_comment_avatar_url($comment, $size = 40)
+{
+    static $cache = array();
+
+    $authorId = isset($comment->authorId) ? (int) $comment->authorId : 0;
+    $mail = isset($comment->mail) ? trim((string) $comment->mail) : '';
+    $author = isset($comment->author) ? trim((string) $comment->author) : '';
+    $key = $authorId . '|' . strtolower($mail) . '|' . $author;
+    if (isset($cache[$key])) {
+        return $cache[$key];
+    }
+
+    $url = '';
+    try {
+        $db = \Typecho\Db::get();
+        // 只认 Typecho 记录的 authorId（仅登录用户才有），避免游客填站长邮箱/昵称冒用头像
+        $uid = $authorId > 0 ? $authorId : 0;
+        if ($uid > 0) {
+            $row = $db->fetchRow($db->select('value')->from('table.options')
+                ->where('name = ? AND user = ?', 'alice_avatar', $uid)->limit(1));
+            if ($row && trim((string) $row['value']) !== '') {
+                $url = trim((string) $row['value']);
+            }
+        }
+    } catch (\Throwable $e) {
+        // 出错就回退 Gravatar
+    }
+
+    if ($url === '') {
+        $url = shufei_get_gravatar_url($mail, $size);
+    }
+    $cache[$key] = $url;
+    return $url;
+}
+
+/**
  * 获取站长头像URL
  * 支持邮箱（自动使用所选 Gravatar 镜像源）或图片 URL
  *
@@ -252,6 +500,32 @@ function shufei_get_gravatar_url($email, $size = 80)
 function shufei_get_author_avatar_url()
 {
     $options = \Typecho\Widget::widget('Widget_Options');
+
+    // [本地改动 2026-12-08] 优先跟随「站长账号自己上传的头像」（options: alice_avatar）
+    // 站长 = uid 最小的 administrator。读不到再退回主题设置里的值。
+    if (!isset($GLOBALS['__shufei_owner_avatar'])) {
+        $GLOBALS['__shufei_owner_avatar'] = '';
+        try {
+            $db = \Typecho\Db::get();
+            $owner = $db->fetchRow($db->select('uid')->from('table.users')
+                ->where('group = ?', 'administrator')
+                ->order('uid', \Typecho\Db::SORT_ASC)->limit(1));
+            if ($owner) {
+                $row = $db->fetchRow($db->select('value')->from('table.options')
+                    ->where('name = ? AND user = ?', 'alice_avatar', (int) $owner['uid'])
+                    ->limit(1));
+                if ($row && trim((string) $row['value']) !== '') {
+                    $GLOBALS['__shufei_owner_avatar'] = trim((string) $row['value']);
+                }
+            }
+        } catch (\Throwable $e) {
+            // 读取失败就用主题设置里的值
+        }
+    }
+    if ($GLOBALS['__shufei_owner_avatar'] !== '') {
+        return $GLOBALS['__shufei_owner_avatar'];
+    }
+
     $val = isset($options->authorAvatar) ? trim($options->authorAvatar) : '';
     if ($val === '') {
         $val = 'https://q1.qlogo.cn/g?b=qq&nk=3522934828&s=100';
