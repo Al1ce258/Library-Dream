@@ -37,7 +37,8 @@ function threadedComments($comments, $options) {
     $commentLiked = shufei_has_comment_liked($comments->coid);
     $isAuthorComment = ($comments->authorId && $comments->authorId == $comments->ownerId) ? '1' : '0';
 
-    $avatarUrl = shufei_get_gravatar_url($comments->mail, 40);
+    // [本地改动 2026-12-08] 注册用户优先用本站头像
+    $avatarUrl = shufei_get_comment_avatar_url($comments, 40);
     $authorName = htmlspecialchars($comments->author);
     $parentAuthorName = $parentAuthor ? htmlspecialchars($parentAuthor) : '';
 ?>

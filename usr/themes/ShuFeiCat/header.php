@@ -17,6 +17,8 @@
     ?>
     <link rel="icon" href="<?php echo htmlspecialchars($faviconUrl); ?>" type="image/x-icon">
     <link rel="shortcut icon" href="<?php echo htmlspecialchars($faviconUrl); ?>" type="image/x-icon">
+    <?php /* [本地改动 2026-12-08] iOS 主屏图标 */ ?>
+    <link rel="apple-touch-icon" sizes="180x180" href="<?php echo htmlspecialchars(rtrim($this->options->siteUrl, '/')); ?>/apple-touch-icon.png">
 
     <?php
     // SEO 优化：根据页面类型输出完整的标题、描述、关键词
